@@ -80,7 +80,7 @@
     <string name="restart_scope_root_failed">无法获得 Root 权限或执行重启命令，请在 Root 管理器中授权 HyperOriG。</string>
     <string name="restart_scope_timeout">等待 Root 授权或执行命令超时，操作可能已部分执行。请检查授权后重试。</string>
     <string name="restart_scope_failed">重启未完成，请重试或重启手机。</string>
-    <string name="restart_scope_card_summary">重新加载模块配置</string>
+    <string name="restart_scope_card_summary">重新启动相关作用域以完成变更</string>
     <string name="restart_scope_confirmation">这将杀死并重新启动模块所有作用域。设备可能短暂黑屏，蓝牙连接将短暂中断。\n要继续吗？</string>
     <string name="restart_scope_continue">继续</string>
 </resources>
