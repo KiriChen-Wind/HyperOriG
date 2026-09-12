@@ -74,7 +74,10 @@ object RfcommController {
     )
 
     private var mShowedConnectedToast = false
+    @Volatile
     private var isConnected = false
+    @Volatile
+    private var connectionGeneration = 0L
     private var lastTempBatt = 0
     lateinit var currentBatteryParams: BatteryParams
     private var currentAnc: Int = 1
@@ -461,7 +464,9 @@ object RfcommController {
         }
     }
 
+    @Synchronized
     fun connectPod(context: Context, device: BluetoothDevice, prefs: SharedPreferences) {
+        val generation = ++connectionGeneration
         mContext = context
         mDevice = device
         mPrefs = prefs
@@ -516,7 +521,7 @@ object RfcommController {
                 socket!!.connect()
                 Log.d(TAG, "RFCOMM connected via UUID!")
 
-                startPacketReader(socket!!.inputStream)
+                startPacketReader(socket!!.inputStream, generation)
 
                 delay(300)
                 queryStatus()
@@ -533,7 +538,7 @@ object RfcommController {
                     socket!!.connect()
                     Log.d(TAG, "RFCOMM connected via insecure UUID!")
                     
-                    startPacketReader(socket!!.inputStream)
+                    startPacketReader(socket!!.inputStream, generation)
                     delay(300)
                     queryStatus()
                 } catch (e2: IOException) {
@@ -554,15 +559,16 @@ object RfcommController {
         }
     }
 
-    private fun startPacketReader(inputStream: InputStream) {
+    private fun startPacketReader(inputStream: InputStream, generation: Long) {
         CoroutineScope(Dispatchers.IO).launch {
             val buffer = ByteArray(1024)
             val dataBuffer = ByteArray(2048)
             var dataBufferPos = 0
             
             try {
-                while (isConnected) {
+                while (isConnected && connectionGeneration == generation) {
                     val bytesRead = inputStream.read(buffer)
+                    if (connectionGeneration != generation) break
                     if (bytesRead > 0) {
                         System.arraycopy(buffer, 0, dataBuffer, dataBufferPos, bytesRead)
                         dataBufferPos += bytesRead
@@ -573,8 +579,15 @@ object RfcommController {
                     }
                 }
             } catch (e: IOException) {
-                if (isConnected) {
+                if (isConnected && connectionGeneration == generation) {
                     Log.e(TAG, "RFCOMM read error", e)
+                }
+            } finally {
+                // EOF 与读取异常都结束本次连接；旧读取任务不能清理新连接。
+                synchronized(this@RfcommController) {
+                    if (connectionGeneration == generation) {
+                        mContext?.let { disconnectedPod(it, mDevice) }
+                    }
                 }
             }
         }
@@ -691,9 +704,13 @@ object RfcommController {
         }
     }
 
+    @Synchronized
     fun disconnectedPod(context: Context, device: BluetoothDevice) {
+        if (::mDevice.isInitialized && mDevice.address != device.address) return
+        ++connectionGeneration
         isConnected = false
         batteryPollJob?.cancel()
+        batteryPollJob = null
 
         try {
             socket?.close()
@@ -701,14 +718,18 @@ object RfcommController {
         socket = null
 
         mContext?.let {
-            stopRoutesScan()
-            cancelPodsNotificationByMiuiBt(context, device)
+            runCatching { stopRoutesScan() }
+                .onFailure { Log.w(TAG, "Route cleanup failed", it) }
+            scanToken = null
+            runCatching { cancelPodsNotificationByMiuiBt(context, device) }
+                .onFailure { Log.w(TAG, "Notification cleanup failed", it) }
             Intent(HyperOriGAction.ACTION_PODS_DISCONNECTED).apply {
                 if (::mDevice.isInitialized) this.putExtra("address", mDevice.address)
                 context.sendBroadcast(this)
             }
             sendExternalPodsStatusBroadcast(HyperOriGAction.ACTION_PODS_DISCONNECTED)
-            it.unregisterReceiver(broadcastReceiver)
+            runCatching { it.unregisterReceiver(broadcastReceiver) }
+                .onFailure { Log.w(TAG, "Receiver cleanup failed", it) }
         }
 
         mShowedConnectedToast = false

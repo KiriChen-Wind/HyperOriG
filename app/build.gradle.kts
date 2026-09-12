@@ -25,9 +25,9 @@ android {
     defaultConfig {
         applicationId = "com.redwind.hyperorig"
         minSdk = 35
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 260912
-        versionName = "2.0.2-alpha-os4"
+        versionName = "3.0.0-alpha"
     }
 
     buildTypes {
