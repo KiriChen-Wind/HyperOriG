@@ -82,7 +82,10 @@ object BluetoothUpstreamHeadsetHook : HookContext() {
         }
 
         val notificationClass = findClassOrNull("com.android.bluetooth.ble.app.MiuiBluetoothNotification")
-        val requestClass = findClassOrNull("com.android.bluetooth.ble.app.C4705R2")
+        val updateParameters = notificationClass?.declaredMethods?.singleOrNull {
+            it.name == "updateParameters" && it.parameterCount == 1
+        }?.apply { isAccessible = true }
+        val requestClass = updateParameters?.parameterTypes?.singleOrNull()
         if (notificationClass != null) {
             runCatching {
                 hookBefore(notificationClass.method("invokeStatusBar", Context::class.java, String::class.java, Bundle::class.java)) {
@@ -104,17 +107,28 @@ object BluetoothUpstreamHeadsetHook : HookContext() {
         }
         if (notificationClass != null && requestClass != null) {
             runCatching {
-                hookAfter(notificationClass.method("updateParameters", requestClass)) {
+                // OS4 uses MiuiBluetoothNotification$c; old JADX aliases are not runtime names.
+                // Resolve and validate the known layouts before installing the callback.
+                fun requestField(vararg names: String) = names.firstNotNullOfOrNull { name ->
+                    runCatching { requestClass.getDeclaredField(name).apply { isAccessible = true } }.getOrNull()
+                } ?: throw NoSuchFieldException(names.joinToString())
+                val deviceField = requestField("e", "f18110e")
+                val leftField = requestField("b", "f18107b")
+                val rightField = requestField("c", "f18108c")
+                val wearField = requestField("d", "f18109d")
+                check(deviceField.type == BluetoothDevice::class.java)
+                check(listOf(leftField, rightField, wearField).all { it.type == Int::class.javaPrimitiveType })
+                hookAfter(updateParameters!!) {
                     val request = args[0] ?: return@hookAfter
-                    val device = getObjectField(request, "f18110e") as? BluetoothDevice
+                    val device = deviceField.get(request) as? BluetoothDevice
                     if (!isOriGPod(device)) return@hookAfter
                     val battery = effectiveBattery() ?: return@hookAfter
                     val leftBattery = displayBattery(battery.left)
                     val rightBattery = displayBattery(battery.right)
-                    val wearState = displayWearState(battery, getObjectField(request, "f18109d") as? Int ?: 1)
-                    leftBattery?.let { setObjectField(request, "f18107b", it) }
-                    rightBattery?.let { setObjectField(request, "f18108c", it) }
-                    setObjectField(request, "f18109d", wearState)
+                    val wearState = displayWearState(battery, wearField.get(request) as? Int ?: 1)
+                    leftBattery?.let { leftField.setInt(request, it) }
+                    rightBattery?.let { rightField.setInt(request, it) }
+                    wearField.setInt(request, wearState)
                     Log.d(TAG, "updateParameters patched device=${device.describe()} left=$leftBattery right=$rightBattery wear=$wearState")
                 }
                 Log.d(TAG, "MiuiBluetoothNotification.updateParameters hook installed")

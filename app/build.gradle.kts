@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.agp.app)
     alias(libs.plugins.kotlin)
-    alias(libs.plugins.ksp)
+
     alias(libs.plugins.lsplugin.apksign)
     alias(libs.plugins.lsplugin.resopt)
     alias(libs.plugins.kotlinSerialization)
@@ -18,14 +18,16 @@ apksign {
 
 android {
     namespace = "com.redwind.hyperorig"
-    compileSdk = 36
+    compileSdk {
+        version = release(37)
+    }
 
     defaultConfig {
         applicationId = "com.redwind.hyperorig"
         minSdk = 35
         targetSdk = 36
-        versionCode = 260607
-        versionName = "2.0.1-alpha"
+        versionCode = 260912
+        versionName = "2.0.2-alpha-os4"
     }
 
     buildTypes {
@@ -102,6 +104,8 @@ dependencies {
 
     // Miuix
     implementation(libs.miuix)
+    implementation(libs.miuix.preference)
+    implementation(libs.miuix.blur)
     implementation(libs.miuix.icons)
     implementation(libs.miuix.navigation3.ui)
 

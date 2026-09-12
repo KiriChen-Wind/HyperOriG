@@ -32,7 +32,7 @@
     <string name="noise_cancellation_title">降噪</string>
     <string name="noise_cancellation_normal">普通</string>
     <string name="noise_cancellation_deep">深度</string>
-    <string name="noise_cancellation_experiment">试验性</string>
+    <string name="noise_cancellation_experiment">实验性</string>
     <string name="transparency_title">通透</string>
     <string name="pod_case">充电盒</string>
     <string name="batt_left_pod">左</string>
@@ -71,4 +71,16 @@
     <string name="anc_notif_experiment">实验性降噪</string>
     <string name="anc_notif_transparency">通透模式</string>
     <string name="anc_notif_wind">抗风噪模式</string>
+    <string name="restart_scope_title">重启作用域</string>
+    <string name="restart_scope_summary">需要 Root 授权。重载蓝牙、蓝牙扩展、设备互联、设置和系统界面；蓝牙连接和状态栏会短暂中断，设置等应用将在下次启动时加载新配置。</string>
+    <string name="restart_scope_running">正在重启，请稍候…</string>
+    <string name="restart_scope_success">已结束 %1$d 个作用域进程。系统界面和蓝牙将由系统恢复，可能需要重新连接耳机。</string>
+    <string name="restart_scope_partial">已结束 %1$d 个进程，部分进程未能结束。请重试或重启手机。</string>
+    <string name="restart_scope_no_processes">没有找到正在运行的作用域进程。</string>
+    <string name="restart_scope_root_failed">无法获得 Root 权限或执行重启命令，请在 Root 管理器中授权 HyperOriG。</string>
+    <string name="restart_scope_timeout">等待 Root 授权或执行命令超时，操作可能已部分执行。请检查授权后重试。</string>
+    <string name="restart_scope_failed">重启未完成，请重试或重启手机。</string>
+    <string name="restart_scope_card_summary">重新加载模块配置</string>
+    <string name="restart_scope_confirmation">这将杀死并重新启动模块所有作用域。设备可能短暂黑屏，蓝牙连接将短暂中断。\n要继续吗？</string>
+    <string name="restart_scope_continue">继续</string>
 </resources>

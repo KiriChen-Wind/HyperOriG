@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.redwind.hyperorig.ui.components.miuixPageScroll
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +49,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @SuppressLint("MissingPermission")
 @Composable
-fun DevicePickerPage(onDeviceSelected: (BluetoothDevice) -> Unit) {
+fun DevicePickerPage(
+    onDeviceSelected: (BluetoothDevice) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    scrollBehavior: ScrollBehavior? = null
+) {
     val context = LocalContext.current
     var hasConnectPermission by remember {
         mutableStateOf(
@@ -84,7 +91,7 @@ fun DevicePickerPage(onDeviceSelected: (BluetoothDevice) -> Unit) {
     }
 
     if (!hasConnectPermission || !hasScanPermission) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.bt_permission_required))
                 Spacer(Modifier.height(18.dp))
@@ -162,18 +169,13 @@ fun DevicePickerPage(onDeviceSelected: (BluetoothDevice) -> Unit) {
         name.contains("yuandao") || name.contains("orig")
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // 页面标题
-        Text(
-            stringResource(R.string.select_device),
-            color = MiuixTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 25.dp, top = 12.dp, bottom = 8.dp)
-        )
-        
+    Box(modifier.fillMaxSize()) {
         PullToRefresh(
             isRefreshing = isRefreshing.value,
             onRefresh = ::refreshDevices,
             pullToRefreshState = pullToRefreshState,
+            contentPadding = contentPadding,
+            topAppBarScrollBehavior = scrollBehavior,
             modifier = Modifier.fillMaxSize(),
             refreshTexts = listOf(
                 "下拉以搜索设备",
@@ -183,25 +185,33 @@ fun DevicePickerPage(onDeviceSelected: (BluetoothDevice) -> Unit) {
             )
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 32.dp)
+                modifier = Modifier.fillMaxSize().miuixPageScroll(scrollBehavior),
+                overscrollEffect = null,
+                contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding() + 32.dp)
             ) {
                 if (connectedDevices.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillParentMaxSize()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                stringResource(R.string.no_paired_devices),
-                                color = MiuixTheme.colorScheme.onBackground,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
+                    // Keep the hint and empty message within ONE viewport-sized item.
+                    // A separate header plus a full-height placeholder creates a fake scroll range.
+                    item(key = "empty_devices") {
+                        Column(modifier = Modifier.fillParentMaxSize()) {
+                            DevicePickerHint()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    stringResource(R.string.no_paired_devices),
+                                    color = MiuixTheme.colorScheme.onBackground,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
                         }
                     }
                 } else {
+                    item(key = "picker_title") { DevicePickerHint() }
                     // 已发现的设备部分
                     if (discoveredDevices.isNotEmpty()) {
                         item {
@@ -255,4 +265,13 @@ fun DevicePickerPage(onDeviceSelected: (BluetoothDevice) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun DevicePickerHint() {
+    Text(
+        stringResource(R.string.select_device),
+        color = MiuixTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 25.dp, top = 12.dp, bottom = 8.dp)
+    )
 }

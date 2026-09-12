@@ -23,8 +23,24 @@ object FocusIslandUtil {
     private const val MODULE_PACKAGE = "com.redwind.hyperorig"
     private const val DISMISS_DELAY_MS = 4000L
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var pendingDismiss: Runnable? = null
+
+    fun cancel(context: Context) {
+        pendingDismiss?.let(handler::removeCallbacks)
+        pendingDismiss = null
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+    }
+
+    // Called inside the Bluetooth host; its permission is checked below, not the module manifest.
+    @SuppressLint("NotificationPermission")
     fun showBatteryIsland(context: Context, batteryParams: BatteryParams): Boolean {
         try {
+            if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Log.w(TAG, "Notification permission denied for ${context.packageName}")
+                return false
+            }
             val leftConnected = batteryParams.left?.isConnected == true
             val rightConnected = batteryParams.right?.isConnected == true
 
@@ -114,9 +130,11 @@ object FocusIslandUtil {
 
             nm.notify(NOTIFICATION_ID, notification)
 
-            Handler(Looper.getMainLooper()).postDelayed({
+            pendingDismiss?.let(handler::removeCallbacks)
+            pendingDismiss = Runnable {
                 try { nm.cancel(NOTIFICATION_ID) } catch (_: Exception) {}
-            }, DISMISS_DELAY_MS)
+                pendingDismiss = null
+            }.also { handler.postDelayed(it, DISMISS_DELAY_MS) }
 
             Log.d(TAG, "Focus Island shown: L=$leftText% R=$rightText%")
             return true

@@ -36,8 +36,8 @@ import com.redwind.hyperorig.utils.miuiStrongToast.data.HyperOriGAction
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.extra.SuperDialog
-import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 class PopupActivity : ComponentActivity() {
@@ -156,13 +156,6 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
                         val value = p1.getIntExtra("value", 0)
                         eqMode.value = EqMode.fromValue(value)
                     }
-                    HyperOriGAction.ACTION_PODS_WIND_SUPPRESSION_CHANGED -> {
-                        val enabled = p1.getBooleanExtra("enabled", false)
-                        // 抗风噪也是ANC模式的一种，需要同步更新ANC状态
-                        if (enabled) {
-                            ancMode.value = NoiseControlMode.WIND_SUPPRESSION
-                        }
-                    }
                 }
             }
         }
@@ -177,7 +170,6 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
             addAction(HyperOriGAction.ACTION_PODS_DISCONNECTED)
             addAction(HyperOriGAction.ACTION_PODS_GAME_MODE_CHANGED)
             addAction(HyperOriGAction.ACTION_PODS_EQ_CHANGED)
-            addAction(HyperOriGAction.ACTION_PODS_WIND_SUPPRESSION_CHANGED)
         }, Context.RECEIVER_EXPORTED)
 
         Log.d("HyperOriG-Popup", "发送初始化广播，请求设备名称和状态")
@@ -250,9 +242,9 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
         val dialogTitle = deviceName.value.ifEmpty { "HyperOriG" }
         Log.d("HyperOriG-Popup", "deviceName=${deviceName.value}, dialogTitle=$dialogTitle")
         
-        SuperDialog(
+        OverlayDialog(
             title = dialogTitle,
-            show = showDialog,
+            show = showDialog.value,
             backgroundColor = dialogBgColor,
             onDismissRequest = {
                 showDialog.value = false
@@ -278,7 +270,7 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SuperSwitch(
+                    SwitchPreference(
                         title = stringResource(R.string.game_mode),
                         summary = stringResource(R.string.game_mode_summary_popup),
                         checked = gameMode.value,

@@ -25,11 +25,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,8 +63,10 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.redwind.hyperorig.ui.components.rememberTopBarBackdrop
+import com.redwind.hyperorig.ui.components.topBarBlur
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Refresh
@@ -185,7 +185,7 @@ fun MainUI(
                         hookConnected.value = false
                         hookDeviceAddress.value = null
                         isExternalEntry.value = false
-                        if (p0 is MainActivity) {
+                        if (p0 is MainActivity && backStack.lastOrNull() != Screen.Settings) {
                             p0.finish()
                         }
                     }
@@ -215,10 +215,7 @@ fun MainUI(
                     HyperOriGAction.ACTION_PODS_WIND_SUPPRESSION_CHANGED -> {
                         val enabled = p1.getBooleanExtra("enabled", false)
                         windSuppressionMode.value = enabled
-                        // 抗风噪也是ANC模式的一种，需要同步更新ANC状态
-                        if (enabled) {
-                            ancMode.value = NoiseControlMode.WIND_SUPPRESSION
-                        }
+                        // 当前降噪模式仅由 ANC 状态广播更新。
                     }
 
                     HyperOriGAction.ACTION_PODS_IN_EAR_DETECTION_CHANGED -> {
@@ -487,14 +484,18 @@ fun MainUI(
         entry<Screen.Home> {
             val appName = stringResource(R.string.app_name)
             val homeTitle = mainTitle.value.ifEmpty { appName }
-            val topAppBarScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+            val topAppBarScrollBehavior = MiuixScrollBehavior()
+            val backgroundColor = MiuixTheme.colorScheme.surface
+            val backdrop = rememberTopBarBackdrop(backgroundColor)
 
             Scaffold(
-                contentWindowInsets = WindowInsets(0),
+                containerColor = backgroundColor,
                 topBar = {
                     TopAppBar(
                         title = homeTitle,
                         largeTitle = homeTitle,
+                        modifier = Modifier.topBarBlur(backdrop, backgroundColor),
+                        color = Color.Transparent,
                         scrollBehavior = topAppBarScrollBehavior,
                         navigationIcon = {
                             if ((canShowDetailPage || isConnecting || isError) && !isExternalEntry.value) {
@@ -507,8 +508,7 @@ fun MainUI(
                                             hookConnected.value = false
                                             mainTitle.value = ""
                                         }
-                                    },
-                                    modifier = Modifier.padding(start = 16.dp)
+                                    }
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Back,
@@ -519,8 +519,7 @@ fun MainUI(
                         },
                         actions = {
                             IconButton(
-                                onClick = { backStack.add(Screen.Settings) },
-                                modifier = Modifier.padding(end = 16.dp)
+                                onClick = { backStack.add(Screen.Settings) }
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Settings,
@@ -531,92 +530,104 @@ fun MainUI(
                     )
                 }
             ) { padding ->
-                // 从设置页直接进入时跳过 AnimatedContent，避免白屏闪烁
-                if (openDetail && canShowDetailPage) {
-                    Box(modifier = Modifier.padding(top = padding.calculateTopPadding())) {
-                        LaunchedEffect(Unit) { refreshStatus() }
-                        PodDetailPage(
-                            batteryParams = displayBattery,
-                            ancMode = displayAnc,
-                            onAncModeChange = { setAncMode(it) },
-                            gameMode = displayGameMode,
-                            onGameModeChange = { setGameMode(it) },
-                            lowLatencyMode = displayLowLatencyMode,
-                            onLowLatencyModeChange = { setLowLatencyMode(it) },
-                            dualConnMode = displayDualConnMode,
-                            onDualConnModeChange = { setDualConnMode(it) },
-                            eqMode = displayEqMode,
-                            onEqModeChange = { setEqMode(it) },
-                            inEarDetection = displayInEarDetection,
-                            onInEarDetectionChange = { setInEarDetection(it) }
-                        )
-                    }
-                } else {
-                AnimatedContent(
-                    targetState = when {
-                        canShowDetailPage -> "detail"
-                        isConnecting -> "connecting"
-                        isError -> "error"
-                        else -> "picker"
-                    },
-                    label = "MainPageAnim",
-                    // 从设置页直接进入时跳过过渡动画
-                    transitionSpec = {
-                        if (openDetail && targetState == "detail") {
-                            fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
-                        } else {
-                            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
+                Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                    // 从设置页直接进入时跳过 AnimatedContent，避免白屏闪烁
+                    if (openDetail && canShowDetailPage) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LaunchedEffect(Unit) { refreshStatus() }
+                            PodDetailPage(
+                                contentPadding = padding,
+                                scrollBehavior = topAppBarScrollBehavior,
+                                batteryParams = displayBattery,
+                                ancMode = displayAnc,
+                                onAncModeChange = { setAncMode(it) },
+                                gameMode = displayGameMode,
+                                onGameModeChange = { setGameMode(it) },
+                                lowLatencyMode = displayLowLatencyMode,
+                                onLowLatencyModeChange = { setLowLatencyMode(it) },
+                                dualConnMode = displayDualConnMode,
+                                onDualConnModeChange = { setDualConnMode(it) },
+                                eqMode = displayEqMode,
+                                onEqModeChange = { setEqMode(it) },
+                                inEarDetection = displayInEarDetection,
+                                onInEarDetectionChange = { setInEarDetection(it) }
+                            )
                         }
-                    }
-                ) { state ->
-                    Box(modifier = Modifier.padding(top = padding.calculateTopPadding())) {
-                        when (state) {
-                            "detail" -> {
-                                // 进入耳机控制页面时查询耳机状态
-                                LaunchedEffect(Unit) {
-                                    refreshStatus()
-                                }
-                                // 当连接状态变化时重新查询耳机状态
-                                LaunchedEffect(isStandaloneConnected, hookConnected.value) {
-                                    if (isStandaloneConnected || hookConnected.value) {
+                    } else {
+                    AnimatedContent(
+                        targetState = when {
+                            canShowDetailPage -> "detail"
+                            isConnecting -> "connecting"
+                            isError -> "error"
+                            else -> "picker"
+                        },
+                        label = "MainPageAnim",
+                        // 从设置页直接进入时跳过过渡动画
+                        transitionSpec = {
+                            if (openDetail && targetState == "detail") {
+                                fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+                            } else {
+                                fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
+                            }
+                        }
+                    ) { state ->
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            when (state) {
+                                "detail" -> {
+                                    // 进入耳机控制页面时查询耳机状态
+                                    LaunchedEffect(Unit) {
                                         refreshStatus()
                                     }
+                                    // 当连接状态变化时重新查询耳机状态
+                                    LaunchedEffect(isStandaloneConnected, hookConnected.value) {
+                                        if (isStandaloneConnected || hookConnected.value) {
+                                            refreshStatus()
+                                        }
+                                    }
+                                    PodDetailPage(
+                                        contentPadding = padding,
+                                        scrollBehavior = topAppBarScrollBehavior,
+                                        batteryParams = displayBattery,
+                                        ancMode = displayAnc,
+                                        onAncModeChange = { setAncMode(it) },
+                                        gameMode = displayGameMode,
+                                        onGameModeChange = { setGameMode(it) },
+                                        lowLatencyMode = displayLowLatencyMode,
+                                        onLowLatencyModeChange = { setLowLatencyMode(it) },
+                                        dualConnMode = displayDualConnMode,
+                                        onDualConnModeChange = { setDualConnMode(it) },
+                                        eqMode = displayEqMode,
+                                        onEqModeChange = { setEqMode(it) },
+                                        inEarDetection = displayInEarDetection,
+                                        onInEarDetectionChange = { setInEarDetection(it) }
+                                    )
                                 }
-                                PodDetailPage(
-                                    batteryParams = displayBattery,
-                                    ancMode = displayAnc,
-                                    onAncModeChange = { setAncMode(it) },
-                                    gameMode = displayGameMode,
-                                    onGameModeChange = { setGameMode(it) },
-                                    lowLatencyMode = displayLowLatencyMode,
-                                    onLowLatencyModeChange = { setLowLatencyMode(it) },
-                                    dualConnMode = displayDualConnMode,
-                                    onDualConnModeChange = { setDualConnMode(it) },
-                                    eqMode = displayEqMode,
-                                    onEqModeChange = { setEqMode(it) },
-                                    inEarDetection = displayInEarDetection,
-                                    onInEarDetectionChange = { setInEarDetection(it) }
-                                )
+                                "connecting" -> ConnectingPage()
+                                "error" -> ErrorPage(onRetry = { appController.disconnect() })
+                                else -> DevicePickerPage(onDeviceSelected = { onDeviceSelected(it) }, contentPadding = padding, scrollBehavior = topAppBarScrollBehavior)
                             }
-                            "connecting" -> ConnectingPage()
-                            "error" -> ErrorPage(onRetry = { appController.disconnect() })
-                            else -> DevicePickerPage(onDeviceSelected = { onDeviceSelected(it) })
                         }
                     }
+                    } // else AnimatedContent
                 }
-                } // else AnimatedContent
             }
         }
         entry<Screen.Settings> {
+            val topAppBarScrollBehavior = MiuixScrollBehavior()
+            val backgroundColor = MiuixTheme.colorScheme.surface
+            val backdrop = rememberTopBarBackdrop(backgroundColor)
             Scaffold(
-                contentWindowInsets = WindowInsets(0),
+                containerColor = backgroundColor,
                 topBar = {
                     TopAppBar(
                         title = stringResource(R.string.settings),
+                        largeTitle = stringResource(R.string.settings),
+                        scrollBehavior = topAppBarScrollBehavior,
+                        modifier = Modifier.topBarBlur(backdrop, backgroundColor),
+                        color = Color.Transparent,
                         navigationIcon = {
                             IconButton(
-                                onClick = { backStack.removeLast() },
-                                modifier = Modifier.padding(start = 16.dp)
+                                onClick = { backStack.removeLast() }
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Back,
@@ -628,7 +639,9 @@ fun MainUI(
                 }
             ) { padding ->
                 SettingsPage(
-                    modifier = Modifier.padding(top = padding.calculateTopPadding()),
+                    modifier = Modifier.layerBackdrop(backdrop),
+                    contentPadding = padding,
+                    scrollBehavior = topAppBarScrollBehavior,
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
                     openorig = openorig,

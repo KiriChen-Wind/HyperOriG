@@ -42,20 +42,36 @@ abstract class HookContext {
     fun hookAfter(method: Method, block: HookParam.() -> Unit) {
         module.hook(method).intercept { chain ->
             val result = chain.proceed()
-            HookParam(chain, result).apply(block).result
+            try {
+                HookParam(chain, result).apply(block).result
+            } catch (error: Throwable) {
+                Log.e("HyperOriG-Hook", "After hook failed: $method", error)
+                result
+            }
         }
     }
 
     fun hookBefore(method: Method, block: HookParam.() -> Unit) {
         module.hook(method).intercept { chain ->
-            val param = HookParam(chain, null).apply(block)
+            val param = try {
+                HookParam(chain, null).apply(block)
+            } catch (error: Throwable) {
+                Log.e("HyperOriG-Hook", "Before hook failed: $method", error)
+                return@intercept chain.proceed()
+            }
             if (param.hasResult) param.result else chain.proceed()
         }
     }
 
     fun hookConstructorAfter(constructor: Constructor<*>, block: HookParam.() -> Unit) {
         module.hook(constructor).intercept { chain ->
-            chain.proceed().also { HookParam(chain, it).apply(block) }
+            chain.proceed().also {
+                try {
+                    HookParam(chain, it).apply(block)
+                } catch (error: Throwable) {
+                    Log.e("HyperOriG-Hook", "Constructor hook failed: $constructor", error)
+                }
+            }
         }
     }
 }

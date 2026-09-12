@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import com.redwind.hyperorig.ui.components.miuixPageScroll
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,11 +25,14 @@ import com.redwind.hyperorig.ui.components.PodStatus
 import com.redwind.hyperorig.utils.miuiStrongToast.data.BatteryParams
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.extra.SuperSwitch
-import top.yukonga.miuix.kmp.extra.SuperDropdown
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 
 @Composable
 fun PodDetailPage(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    scrollBehavior: ScrollBehavior? = null,
     batteryParams: BatteryParams,
     ancMode: NoiseControlMode,
     onAncModeChange: (NoiseControlMode) -> Unit,
@@ -43,9 +48,10 @@ fun PodDetailPage(
     onInEarDetectionChange: (Boolean) -> Unit = {}
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().miuixPageScroll(scrollBehavior),
         horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(bottom = 32.dp)
+        overscrollEffect = null,
+        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding() + 32.dp)
     ) {
         item {
             Image(
@@ -82,7 +88,7 @@ fun PodDetailPage(
                 val selectedIndex = remember(eqMode) {
                     EqMode.values().indexOf(eqMode)
                 }
-                SuperDropdown(
+                OverlayDropdownPreference(
                     title = stringResource(R.string.eq_mode),
                     summary = stringResource(R.string.eq_mode_summary),
                     items = eqOptions,
@@ -109,26 +115,26 @@ fun PodDetailPage(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Column {
-                    SuperSwitch(
+                    SwitchPreference(
                         title = stringResource(R.string.game_mode),
                         summary = stringResource(R.string.game_mode_summary),
                         checked = gameMode,
                         onCheckedChange = onGameModeChange
                     )
-                    SuperSwitch(
+                    SwitchPreference(
                         title = stringResource(R.string.low_latency_mode),
                         summary = stringResource(R.string.low_latency_mode_summary),
                         checked = lowLatencyMode,
                         onCheckedChange = onLowLatencyModeChange,
                         enabled = !gameMode
                     )
-                    SuperSwitch(
+                    SwitchPreference(
                         title = stringResource(R.string.dual_conn_mode),
                         summary = stringResource(R.string.dual_conn_mode_summary),
                         checked = dualConnMode,
                         onCheckedChange = onDualConnModeChange
                     )
-                    SuperSwitch(
+                    SwitchPreference(
                         title = stringResource(R.string.in_ear_detection),
                         summary = stringResource(R.string.in_ear_detection_summary),
                         checked = inEarDetection,

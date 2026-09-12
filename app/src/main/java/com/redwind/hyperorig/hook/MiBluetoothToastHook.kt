@@ -27,6 +27,7 @@ import com.redwind.hyperorig.R
 object MiBluetoothToastHook : HookContext() {
 
     // ANC 模式本地缓存，用于循环切换和状态同步
+    private var receiverRegistered = false
     private var localAncMode = 1
     private var lastConnectedDevice: BluetoothDevice? = null
     private var lastBatteryParams: BatteryParams? = null
@@ -36,7 +37,7 @@ object MiBluetoothToastHook : HookContext() {
         fun deleteIntent(context: Context, bluetoothDevice: BluetoothDevice): PendingIntent? {
             val intent = Intent("com.android.bluetooth.headset.notification.cancle")
             intent.putExtra("android.bluetooth.device.extra.DEVICE", bluetoothDevice)
-            return PendingIntent.getBroadcast(context, 0, intent, 201326592)
+            return PendingIntent.getBroadcast(context, 0, intent, (PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
 
         @SuppressLint("WrongConstant")
@@ -92,10 +93,11 @@ object MiBluetoothToastHook : HookContext() {
                 val disconnectAction = Notification.Action(
                     285737079,
                     context.resources.getString(miheadset_notification_Disconnect),
-                    PendingIntent.getBroadcast(context, 0, intent, 201326592)
+                    PendingIntent.getBroadcast(context, 0, intent, (PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 )
                 // 循环切换降噪模式
                 val ancCycleIntent = Intent(HyperOriGAction.ACTION_CYCLE_ANC)
+                ancCycleIntent.setPackage(context.packageName)
                 ancCycleIntent.setIdentifier("BTHeadset$address")
                 val moduleContext = context.createPackageContext(
                     "com.redwind.hyperorig", Context.CONTEXT_IGNORE_SECURITY
@@ -163,7 +165,7 @@ object MiBluetoothToastHook : HookContext() {
                             val ancAction = Notification.Action.Builder(
                                 Icon.createWithResource(context, android.R.drawable.ic_lock_silent_mode),
                                 ancLabel,
-                                PendingIntent.getBroadcast(context, 1, ancCycleIntent, 201326592)
+                                PendingIntent.getBroadcast(context, 1, ancCycleIntent, (PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                             ).build()
                             action = createAction("key_anc_cycle", ancAction)
                             actionTitle = ancLabel
@@ -178,7 +180,7 @@ object MiBluetoothToastHook : HookContext() {
                             val disconnectAction = Notification.Action.Builder(
                                 Icon.createWithResource(context, android.R.drawable.ic_delete),
                                 disconnectLabel,
-                                PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
+                                PendingIntent.getBroadcast(context, 2, disconnectIntent, (PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                             ).build()
                             action = createAction("key_disconnect", disconnectAction)
                             actionTitle = disconnectLabel
@@ -239,70 +241,89 @@ object MiBluetoothToastHook : HookContext() {
         }
 
 
-        hookConstructorAfter(findConstructorByParamCount("com.android.bluetooth.ble.app.MiuiBluetoothNotification", 2)) {
-            val context = getObjectField(instance, "mContext") as? Context
-            android.util.Log.d("HyperOriG-Island", "MiuiBluetoothNotification constructor hooked, context=$context")
-            if (context == null) return@hookConstructorAfter
-
-                    val broadcastReceiver = object : BroadcastReceiver() {
-                        override fun onReceive(p0: Context?, p1: Intent?) {
-                            android.util.Log.d("HyperOriG-Island", "onReceive action=${p1?.action}")
-                            if (p1?.action == "com.redwind.hyperorig.action.sendstrongtoast") {
-                                val batteryParams = p1.getParcelableExtra("batteryParams", BatteryParams::class.java)!!
-                                android.util.Log.d("HyperOriG-Island", "showBatteryIsland called left=${batteryParams.left?.battery} right=${batteryParams.right?.battery}")
-                                FocusIslandUtil.showBatteryIsland(context, batteryParams)
-                            } else if (p1?.action == "com.redwind.hyperorig.action.updatepodsnotification") {
-                                val batteryParams = p1.getParcelableExtra<BatteryParams>("batteryParams", BatteryParams::class.java)
-                                val device = p1.getParcelableExtra("device", BluetoothDevice::class.java)
-                                if (device != null) lastConnectedDevice = device
-                                if (batteryParams != null) lastBatteryParams = batteryParams
-                                createPodsNotification(device, context, batteryParams!!)
-                            } else if (p1?.action == "com.redwind.hyperorig.action.cancelpodsnotification") {
-                                val device = p1.getParcelableExtra("device", BluetoothDevice::class.java) as BluetoothDevice
-                                cancelNotification(device, context)
-                            } else if (p1?.action == HyperOriGAction.ACTION_PODS_ANC_CHANGED) {
-                                localAncMode = p1.getIntExtra("status", 1)
-                                // 同步更新通知按钮文字
-                                if (lastConnectedDevice != null && lastBatteryParams != null) {
-                                    createPodsNotification(lastConnectedDevice, context, lastBatteryParams!!)
-                                }
-                            } else if (p1?.action == HyperOriGAction.ACTION_ADAPTIVE_MODE_CHANGED) {
-                                val adaptiveEnabled = p1.getBooleanExtra("enabled", true)
-                                if (!adaptiveEnabled && localAncMode == 4) {
-                                    localAncMode = 2
-                                }
-                            } else if (p1?.action == HyperOriGAction.ACTION_CYCLE_ANC) {
-                                localAncMode = when (localAncMode) {
-                                    1 -> 3   // OFF → 降噪
-                                    3 -> 2   // 降噪 → 通透
-                                    4 -> 2   // 深度降噪 → 通透
-                                    5 -> 2   // 试验性降噪 → 通透
-                                    2 -> 1   // 通透 → OFF
-                                    6 -> 3   // 抗风噪 → 降噪（视为OFF进入循环）
-                                    else -> 1
-                                }
-                                // 发送降噪指令
-                                Intent(HyperOriGAction.ACTION_ANC_SELECT).apply {
-                                    putExtra("status", localAncMode)
-                                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                                    p0?.sendBroadcast(this)
-                                }
-                                // 重新创建通知以更新按钮文字
-                                if (lastConnectedDevice != null && lastBatteryParams != null) {
-                                    createPodsNotification(lastConnectedDevice, context, lastBatteryParams!!)
-                                }
-                            }
+        fun registerReceiver(context: Context) {
+            if (receiverRegistered) return
+            val broadcastReceiver = object : BroadcastReceiver() {
+                override fun onReceive(p0: Context?, p1: Intent?) {
+                    p1?.setExtrasClassLoader(BatteryParams::class.java.classLoader)
+                    if (p1?.action == "com.redwind.hyperorig.action.sendstrongtoast") {
+                        val batteryParams = p1.getParcelableExtra("batteryParams", BatteryParams::class.java) ?: return
+                        android.util.Log.d("HyperOriG-Island", "showBatteryIsland called left=${batteryParams.left?.battery} right=${batteryParams.right?.battery}")
+                        FocusIslandUtil.showBatteryIsland(context, batteryParams)
+                    } else if (p1?.action == "com.redwind.hyperorig.action.updatepodsnotification") {
+                        val batteryParams = p1.getParcelableExtra("batteryParams", BatteryParams::class.java) ?: return
+                        val device = p1.getParcelableExtra("device", BluetoothDevice::class.java)
+                        if (device != null) lastConnectedDevice = device
+                        lastBatteryParams = batteryParams
+                        createPodsNotification(device, context, batteryParams)
+                    } else if (p1?.action == "com.redwind.hyperorig.action.cancelpodsnotification") {
+                        val device = p1.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
+                        cancelNotification(device, context)
+                        FocusIslandUtil.cancel(context)
+                        lastConnectedDevice = null
+                        lastBatteryParams = null
+                    } else if (p1?.action == HyperOriGAction.ACTION_PODS_ANC_CHANGED) {
+                        localAncMode = p1.getIntExtra("status", 1)
+                        // 同步更新通知按钮文字
+                        if (lastConnectedDevice != null && lastBatteryParams != null) {
+                            createPodsNotification(lastConnectedDevice, context, lastBatteryParams!!)
+                        }
+                    } else if (p1?.action == HyperOriGAction.ACTION_ADAPTIVE_MODE_CHANGED) {
+                        val adaptiveEnabled = p1.getBooleanExtra("enabled", true)
+                        if (!adaptiveEnabled && localAncMode == 4) {
+                            localAncMode = 2
+                        }
+                    } else if (p1?.action == HyperOriGAction.ACTION_CYCLE_ANC) {
+                        localAncMode = when (localAncMode) {
+                            1 -> 3   // OFF → 降噪
+                            3 -> 2   // 降噪 → 通透
+                            4 -> 2   // 深度降噪 → 通透
+                            5 -> 2   // 试验性降噪 → 通透
+                            2 -> 1   // 通透 → OFF
+                            6 -> 3   // 抗风噪 → 降噪（视为OFF进入循环）
+                            else -> 1
+                        }
+                        // 发送降噪指令
+                        Intent(HyperOriGAction.ACTION_ANC_SELECT).apply {
+                            putExtra("status", localAncMode)
+                            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                            p0?.sendBroadcast(this)
+                        }
+                        // 重新创建通知以更新按钮文字
+                        if (lastConnectedDevice != null && lastBatteryParams != null) {
+                            createPodsNotification(lastConnectedDevice, context, lastBatteryParams!!)
                         }
                     }
+                }
+            }
 
-                    val intentFilter = IntentFilter("com.redwind.hyperorig.action.sendstrongtoast")
-                    intentFilter.addAction("com.redwind.hyperorig.action.updatepodsnotification")
-                    intentFilter.addAction("com.redwind.hyperorig.action.cancelpodsnotification")
-                    intentFilter.addAction(HyperOriGAction.ACTION_CYCLE_ANC)
-                    intentFilter.addAction(HyperOriGAction.ACTION_PODS_ANC_CHANGED)
-                    intentFilter.addAction(HyperOriGAction.ACTION_ADAPTIVE_MODE_CHANGED)
-                    context.registerReceiver(broadcastReceiver, intentFilter,
-                        Context.RECEIVER_EXPORTED)
+            val intentFilter = IntentFilter("com.redwind.hyperorig.action.sendstrongtoast")
+            intentFilter.addAction("com.redwind.hyperorig.action.updatepodsnotification")
+            intentFilter.addAction("com.redwind.hyperorig.action.cancelpodsnotification")
+            intentFilter.addAction(HyperOriGAction.ACTION_CYCLE_ANC)
+            intentFilter.addAction(HyperOriGAction.ACTION_PODS_ANC_CHANGED)
+            intentFilter.addAction(HyperOriGAction.ACTION_ADAPTIVE_MODE_CHANGED)
+            context.registerReceiver(broadcastReceiver, intentFilter,
+                Context.RECEIVER_EXPORTED)
+            receiverRegistered = true
+            Log.i("HyperOriG", "Battery notification/island receiver registered")
         }
+
+        // OS4 can initialize Bluetooth notifications lazily or via a different constructor.
+        // Application.onCreate is the reliable point at which its context exists.
+        runCatching {
+            hookAfter(findMethod("com.android.bluetooth.ble.MiuiApplication", "onCreate")) {
+                (instance as? Context)?.let { registerReceiver(it.applicationContext ?: it) }
+            }
+        }.onFailure { Log.w("HyperOriG", "MiuiApplication hook unavailable", it) }
+        runCatching {
+            findClass("com.android.bluetooth.ble.app.MiuiBluetoothNotification")
+                .declaredConstructors.forEach { constructor ->
+                    hookConstructorAfter(constructor.apply { isAccessible = true }) {
+                        val context = getObjectField(instance, "mContext") as? Context
+                        context?.let { registerReceiver(it.applicationContext ?: it) }
+                    }
+                }
+        }.onFailure { Log.w("HyperOriG", "Bluetooth notification constructor fallback unavailable", it) }
     }
 }

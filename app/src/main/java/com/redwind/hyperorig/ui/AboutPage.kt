@@ -5,9 +5,19 @@ import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.redwind.hyperorig.utils.ScopeRestarter
+import com.redwind.hyperorig.ui.components.miuixPageScroll
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,19 +34,33 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.extra.SuperDialog
-import top.yukonga.miuix.kmp.extra.SuperDropdown
-import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 fun SettingsPage(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    scrollBehavior: ScrollBehavior? = null,
     themeMode: MutableState<Int> = mutableStateOf(0),
     onThemeModeChange: (Int) -> Unit = {},
     openorig: MutableState<Boolean> = mutableStateOf(false),
     onOpenorigChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val restartState by ScopeRestarter.state.collectAsState()
+    DisposableEffect(Unit) {
+        ScopeRestarter.clearResult()
+        onDispose { ScopeRestarter.clearResult() }
+    }
+    LaunchedEffect(restartState) {
+        if (!restartState.running && restartState.outcome != null) {
+            delay(10_000)
+            ScopeRestarter.clearResult(restartState)
+        }
+    }
+    val showRestartConfirmation = remember { mutableStateOf(false) }
     val showorigWarning = remember { mutableStateOf(false) }
     val themeOptions = listOf(
         stringResource(R.string.theme_follow_system),
@@ -45,12 +69,13 @@ fun SettingsPage(
     )
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp)
+        modifier = modifier.fillMaxSize().miuixPageScroll(scrollBehavior),
+        overscrollEffect = null,
+        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding() + 32.dp)
     ) {
         item {
             Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                SuperDropdown(
+                OverlayDropdownPreference(
                     title = stringResource(R.string.theme_title),
                     items = themeOptions,
                     selectedIndex = themeMode.value,
@@ -60,8 +85,32 @@ fun SettingsPage(
         }
 
         item {
+            Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                val summary = when {
+                    restartState.running -> stringResource(R.string.restart_scope_running)
+                    else -> when (restartState.outcome) {
+                        ScopeRestarter.Outcome.SUCCESS -> stringResource(R.string.restart_scope_success, restartState.count)
+                        ScopeRestarter.Outcome.PARTIAL -> stringResource(R.string.restart_scope_partial, restartState.count)
+                        ScopeRestarter.Outcome.NO_PROCESSES -> stringResource(R.string.restart_scope_no_processes)
+                        ScopeRestarter.Outcome.ROOT_FAILED -> stringResource(R.string.restart_scope_root_failed)
+                        ScopeRestarter.Outcome.TIMEOUT -> stringResource(R.string.restart_scope_timeout)
+                        ScopeRestarter.Outcome.FAILED -> stringResource(R.string.restart_scope_failed)
+                        null -> stringResource(R.string.restart_scope_card_summary)
+                    }
+                }
+                BasicComponent(
+                    title = stringResource(R.string.restart_scope_title),
+                    summary = summary,
+                    onClick = {
+                        if (!restartState.running) showRestartConfirmation.value = true
+                    }
+                )
+            }
+        }
+
+        item {
             Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 0.dp)) {
-                SuperSwitch(
+                SwitchPreference(
                     title = stringResource(R.string.open_orig),
                     summary = stringResource(R.string.open_orig_summary),
                     checked = openorig.value,
@@ -214,9 +263,36 @@ fun SettingsPage(
         }
     }
 
-    SuperDialog(
+    OverlayDialog(
+        title = stringResource(R.string.restart_scope_title),
+        show = showRestartConfirmation.value,
+        onDismissRequest = { showRestartConfirmation.value = false }
+    ) {
+        Text(
+            text = stringResource(R.string.restart_scope_confirmation),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(
+                text = stringResource(R.string.cancel),
+                onClick = { showRestartConfirmation.value = false },
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                text = stringResource(R.string.restart_scope_continue),
+                enabled = !restartState.running,
+                onClick = {
+                    showRestartConfirmation.value = false
+                    ScopeRestarter.restart(context)
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary()
+            )
+        }
+    }
+    OverlayDialog(
         title = stringResource(R.string.orig_warning_title),
-        show = showorigWarning,
+        show = showorigWarning.value,
         onDismissRequest = {
             showorigWarning.value = false
         }

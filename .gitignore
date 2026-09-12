@@ -23,3 +23,11 @@ app/release/
 # Ignore tmp file for yuki hook api
 assets/xposed_init
 resources/META-INF/yukihookapi_init
+
+# Local compatibility research
+.compat-reference/
+
+# Local device packages and tools
+/OS4Apks/
+/.kotlin/
+/xunlei-this-pc-icon-backup.reg

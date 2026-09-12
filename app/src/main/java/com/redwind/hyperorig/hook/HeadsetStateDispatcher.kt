@@ -27,10 +27,10 @@ object HeadsetStateDispatcher : HookContext() {
 
                 val statusBarManager = context.getSystemService("statusbar") as StatusBarManager
                 if (currState == BluetoothHeadset.STATE_CONNECTED) {
-                    statusBarManager.setIconVisibility("wireless_headset", true)
+                    runCatching { statusBarManager.setIconVisibility("wireless_headset", true) }.onFailure { Log.w("HyperOriG", "Legacy headset icon update failed", it) }
                     RfcommController.connectPod(context, device, prefs)
                 } else if (currState == BluetoothHeadset.STATE_DISCONNECTING || currState == BluetoothHeadset.STATE_DISCONNECTED) {
-                    statusBarManager.setIconVisibility("wireless_headset", false)
+                    runCatching { statusBarManager.setIconVisibility("wireless_headset", false) }.onFailure { Log.w("HyperOriG", "Legacy headset icon update failed", it) }
                     RfcommController.disconnectedPod(context, device)
                 }
             }
